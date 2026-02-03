@@ -1,0 +1,6 @@
+POST http://localhost:5000/api/journal
+Content-Type: application/json
+
+{
+  "text": "Today was a productive day. I finally got my backend API to connect to the database and analyzed my first thought with AI."
+}

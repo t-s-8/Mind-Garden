@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+@theme {
+  /* This defines your custom 'obsidian' color directly in CSS */
+  --color-obsidian: #0a0a0a;
+  
+  /* You can also add custom fonts or other variables here */
+  --font-display: "Satoshi", "sans-serif";
+}
+
+/* Apply your styles to the body */
+body {
+  background-color: var(--color-obsidian);
+  color: var(--color-gray-100);
+  @apply antialiased;
+}
