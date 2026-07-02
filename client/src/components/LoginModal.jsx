@@ -3,6 +3,8 @@ import { GoogleLogin } from '@react-oauth/google';
 import axios from 'axios';
 import { X, Mail, Lock, User, Loader2 } from 'lucide-react';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5050';
+
 const LoginModal = ({ isOpen, onClose, onLoginSuccess }) => {
   const [mode, setMode] = useState('signin'); // 'signin' or 'register'
   const [loading, setLoading] = useState(false);
@@ -36,7 +38,7 @@ const LoginModal = ({ isOpen, onClose, onLoginSuccess }) => {
         return;
       }
 
-      const res = await axios.post('http://localhost:5050/api/auth/google', {
+      const res = await axios.post(`${API_URL}/api/auth/google`, {
         credential,
       });
 
@@ -79,7 +81,7 @@ const LoginModal = ({ isOpen, onClose, onLoginSuccess }) => {
 
     // 1) Try login first
     try {
-      const loginRes = await axios.post('http://localhost:5050/api/auth/login', {
+      const loginRes = await axios.post(`${API_URL}/api/auth/login`, {
         email,
         password,
       });
@@ -98,7 +100,7 @@ const LoginModal = ({ isOpen, onClose, onLoginSuccess }) => {
       // If login failed, attempt register only if login failure indicates user doesn't exist or is generic auth failure.
       // We'll attempt registration and if registration fails because email already exists, show the original login error.
       try {
-        const reg = await axios.post('http://localhost:5050/api/auth/register', {
+        const reg = await axios.post(`${API_URL}/api/auth/register`, {
           name: safeName,
           email,
           password,
