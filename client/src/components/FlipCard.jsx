@@ -1,3 +1,4 @@
+//comment for performing a check
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, Sprout } from 'lucide-react';
 import confetti from 'canvas-confetti';
