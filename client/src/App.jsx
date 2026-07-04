@@ -4,6 +4,9 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Landing from './pages/Landing';
 import GardenPage from './pages/GardenPage';
 
+// Dynamic production/local backend url wrapper
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5050';
+
 function App() {
   const [token, setToken] = useState(() => localStorage.getItem('token') || null);
   const [user, setUser] = useState(() => {
@@ -33,7 +36,8 @@ function App() {
   const fetchHistory = async () => {
     if (!token) return;
     try {
-      const res = await axios.get('http://localhost:5050/api/history', {
+      // FIX: Using dynamic template literals pointing to production API
+      const res = await axios.get(`${API_URL}/api/history`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -46,7 +50,6 @@ function App() {
 
   // Called when login (Google or Email) succeeds from LoginModal
   const handleLoginSuccess = (newToken, userData) => {
-    // Persist to localStorage and update state
     localStorage.setItem('token', newToken);
     localStorage.setItem('user', JSON.stringify(userData));
     setToken(newToken);

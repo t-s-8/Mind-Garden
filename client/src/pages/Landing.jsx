@@ -5,6 +5,9 @@ import { LogIn, LogOut, Flower } from 'lucide-react';
 import LoginModal from '../components/LoginModal';
 import FlipCard from '../components/FlipCard';
 
+// Wrapper to switch dynamically between the live Render backend and local dev environment
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5050';
+
 function Landing({ token, user, onLoginSuccess, onLogout, onHistoryUpdate }) {
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(false);
@@ -20,8 +23,9 @@ function Landing({ token, user, onLoginSuccess, onLogout, onHistoryUpdate }) {
     
     setLoading(true);
     try {
+      // FIX 1: Routed the journal submission to the dynamic production URL
       await axios.post(
-        'http://localhost:5050/api/journal',
+        `${API_URL}/api/journal`,
         { text },
         {
           headers: {
@@ -31,8 +35,8 @@ function Landing({ token, user, onLoginSuccess, onLogout, onHistoryUpdate }) {
       );
       setText('');
       
-      // Fetch updated history
-      const res = await axios.get('http://localhost:5050/api/history', {
+      // FIX 2: Routed the updated history call to the dynamic production URL
+      const res = await axios.get(`${API_URL}/api/history`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -42,6 +46,7 @@ function Landing({ token, user, onLoginSuccess, onLogout, onHistoryUpdate }) {
       // Navigate to garden after successful plant
       navigate('/garden');
     } catch (error) {
+      console.error("Sync error:", error);
       alert("Sync failed");
     } finally {
       setLoading(false);
