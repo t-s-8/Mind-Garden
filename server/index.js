@@ -25,9 +25,15 @@ app.use((req, res, next) => {
   next();
 });
 
-// CORS - allow local dev origins (supports both 5173 and 5174)
+// CORS - allow local dev origins (supports both 5173 and 5174) + dynamic FRONTEND_URL
 const DEFAULT_CLIENT = process.env.CLIENT_URL || 'http://localhost:5173';
-const ALLOWED_ORIGINS = [DEFAULT_CLIENT, 'http://localhost:5174'];
+const FRONTEND_URL = process.env.FRONTEND_URL;
+
+const ALLOWED_ORIGINS = [
+  DEFAULT_CLIENT,
+  'http://localhost:5174',
+  ...(FRONTEND_URL ? [FRONTEND_URL] : []) // Add FRONTEND_URL if it exists
+];
 
 app.use(cors({
   origin: (origin, callback) => {
