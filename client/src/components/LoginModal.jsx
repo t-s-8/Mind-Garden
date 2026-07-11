@@ -44,11 +44,6 @@ const LoginModal = ({ isOpen, onClose, onLoginSuccess }) => {
 
       const { token, user } = res.data;
 
-      // Persist auth data
-      localStorage.setItem('token', token);
-      localStorage.setItem('user', JSON.stringify(user));
-
-      // Notify parent component
       onLoginSuccess(token, user);
       onClose();
     } catch (err) {
@@ -63,71 +58,37 @@ const LoginModal = ({ isOpen, onClose, onLoginSuccess }) => {
     setError('Google login was not successful. Please try again.');
   };
 
-  // Unified Email auth: try login first; if user doesn't exist, fallback to register.
   const handleEmailAuth = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
 
-    // Basic client-side password hint (server enforces strong rules)
-    if (password.length < 8) {
+    if (mode === 'register' && password.length < 8) {
       setError('Password must be at least 8 characters');
       setLoading(false);
       return;
     }
 
-    // Ensure we have a name for register; fall back to email local-part
-    const safeName = name || email.split('@')[0];
-
-    // 1) Try login first
     try {
-      const loginRes = await axios.post(`${API_URL}/api/auth/login`, {
-        email,
-        password,
-      });
+      const endpoint = mode === 'signin' ? 'login' : 'register';
+      const payload = mode === 'signin' ? { email, password } : { name, email, password };
+      const response = await axios.post(`${API_URL}/api/auth/${endpoint}`, payload);
 
-      const { token, user } = loginRes.data;
-      localStorage.setItem('token', token);
-      localStorage.setItem('user', JSON.stringify(user));
+      const { token, user } = response.data;
       onLoginSuccess(token, user);
       onClose();
       resetForm();
+    } catch (authError) {
+      setError(authError.response?.data?.error || 'Authentication failed. Please try again.');
+    } finally {
       setLoading(false);
-      return;
-    } catch (loginErr) {
-      const loginMsg = loginErr.response?.data?.error || '';
-
-      // If login failed, attempt register only if login failure indicates user doesn't exist or is generic auth failure.
-      // We'll attempt registration and if registration fails because email already exists, show the original login error.
-      try {
-        const reg = await axios.post(`${API_URL}/api/auth/register`, {
-          name: safeName,
-          email,
-          password,
-        });
-
-        const { token, user } = reg.data;
-        localStorage.setItem('token', token);
-        localStorage.setItem('user', JSON.stringify(user));
-        onLoginSuccess(token, user);
-        onClose();
-        resetForm();
-        setLoading(false);
-        return;
-      } catch (regErr) {
-        const regMsg = regErr.response?.data?.error || '';
-        // If registration failed because email already exists, surface the original login error (likely bad password)
-        if (regErr.response?.status === 400 && /email already registered/i.test(regMsg)) {
-          setError(loginMsg || 'Invalid email or password');
-        } else {
-          // Otherwise surface registration error
-          setError(regMsg || loginMsg || 'Authentication failed. Please try again.');
-        }
-        setLoading(false);
-        return;
-      }
     }
-    
+  };
+
+  const closeModal = () => {
+    if (loading) return;
+    resetForm();
+    onClose();
   };
 
   if (!isOpen) return null;
@@ -137,15 +98,16 @@ const LoginModal = ({ isOpen, onClose, onLoginSuccess }) => {
       {/* Backdrop */}
       <div 
         className="absolute inset-0 bg-black/70 backdrop-blur-sm"
-        onClick={onClose}
+        onClick={closeModal}
       />
       
       {/* Modal */}
       <div className="relative bg-[#1a1a1a] rounded-2xl p-8 w-full max-w-md border border-white/10 shadow-2xl animate-in fade-in zoom-in duration-200">
         {/* Close Button */}
         <button
-          onClick={onClose}
+          onClick={closeModal}
           className="absolute top-4 right-4 text-gray-500 hover:text-white transition-colors"
+          aria-label="Close login dialog"
         >
           <X size={20} />
         </button>
@@ -171,8 +133,8 @@ const LoginModal = ({ isOpen, onClose, onLoginSuccess }) => {
 
         {/* Google Login Button */}
         <div className="flex justify-center mb-6">
-          <GoogleLogin 
-            onSuccess={handleGoogleSuccess} 
+          <GoogleLogin
+            onSuccess={handleGoogleSuccess}
             onError={handleGoogleError}
             theme="filled_black"
             size="large"
@@ -201,7 +163,7 @@ const LoginModal = ({ isOpen, onClose, onLoginSuccess }) => {
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Your name"
                   required
-                  className="w-full bg-white/5 border border-white/10 rounded-lg py-3 pl-10 pr-4 text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition-colors"
+                  className="w-full bg-white/5 border border-white/10 rounded-lg py-3 pl-10 pr-4 text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-colors"
                 />
               </div>
             </div>
@@ -218,7 +180,7 @@ const LoginModal = ({ isOpen, onClose, onLoginSuccess }) => {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
                 required
-                className="w-full bg-white/5 border border-white/10 rounded-lg py-3 pl-10 pr-4 text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition-colors"
+                className="w-full bg-white/5 border border-white/10 rounded-lg py-3 pl-10 pr-4 text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-colors"
               />
             </div>
           </div>
@@ -234,8 +196,8 @@ const LoginModal = ({ isOpen, onClose, onLoginSuccess }) => {
                 onChange={(e) => setPassword(e.target.value)}
                   placeholder={mode === 'register' ? 'At least 8 characters' : 'Your password'}
                 required
-                minLength={8}
-                className="w-full bg-white/5 border border-white/10 rounded-lg py-3 pl-10 pr-4 text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition-colors"
+                minLength={mode === 'register' ? 8 : undefined}
+                className="w-full bg-white/5 border border-white/10 rounded-lg py-3 pl-10 pr-4 text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-colors"
               />
             </div>
           </div>
@@ -247,7 +209,7 @@ const LoginModal = ({ isOpen, onClose, onLoginSuccess }) => {
             className={`w-full py-3 rounded-full font-semibold transition-all duration-300 flex items-center justify-center gap-2 ${
               loading
                 ? 'bg-gray-700 cursor-not-allowed text-gray-400'
-                : 'bg-gradient-to-r from-orange-500 to-red-600 text-white hover:shadow-[0_0_20px_rgba(239,68,68,0.5)] hover:scale-[1.02]'
+                : 'bg-gradient-to-r from-emerald-500 to-green-700 text-white hover:shadow-[0_0_20px_rgba(16,185,129,0.5)] hover:scale-[1.02]'
             }`}
           >
             {loading ? (
@@ -264,12 +226,13 @@ const LoginModal = ({ isOpen, onClose, onLoginSuccess }) => {
         {/* Toggle Mode */}
         <p className="text-center mt-6 text-gray-500 text-sm">
           {mode === 'signin' ? "Don't have an account? " : "Already have an account? "}
-          <span
+          <button
+            type="button"
             onClick={toggleMode}
-            className="text-orange-500 font-medium hover:text-orange-400 cursor-pointer transition-colors"
+            className="text-emerald-400 font-medium hover:text-green-300 transition-colors"
           >
             {mode === 'signin' ? 'Sign Up' : 'Sign In'}
-          </span>
+          </button>
         </p>
       </div>
     </div>

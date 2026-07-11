@@ -3,21 +3,21 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import Garden from '../components/Garden';
 
-function GardenPage({ history, user }) {
+function GardenPage({ history }) {
   const navigate = useNavigate();
 
   return (
     <div className="min-h-screen flex flex-col items-center p-6 bg-obsidian text-gray-100 font-sans">
       {/* Header with Back Button */}
       <div className="w-full max-w-5xl mb-4 flex justify-between items-center">
-        <h1 className="text-4xl font-bold bg-gradient-to-r from-orange-400 via-red-500 to-amber-500 bg-clip-text text-transparent drop-shadow-[0_0_8px_rgba(251,146,60,0.4)]">
+        <h1 className="text-4xl font-bold bg-gradient-to-r from-emerald-400 via-emerald-500 to-green-700 bg-clip-text text-transparent drop-shadow-[0_0_8px_rgba(16,185,129,0.4)]">
           Your Mind Garden
         </h1>
         <button
           onClick={() => navigate('/')}
-          className="flex items-center gap-2 text-sm bg-orange-500/10 border border-orange-500/50 text-orange-400 hover:bg-orange-500 hover:text-white transition-all duration-300 rounded-full px-6 py-2 font-semibold"
+          className="flex items-center gap-2 text-sm bg-emerald-500/10 border border-emerald-500/50 text-emerald-400 hover:bg-emerald-500 hover:text-white transition-all duration-300 rounded-full px-6 py-2 font-semibold"
         >
-          <ArrowLeft size={16} className="text-orange-400" />
+          <ArrowLeft size={16} className="text-emerald-400" />
           <span>Back to Journal</span>
         </button>
       </div>
@@ -25,9 +25,9 @@ function GardenPage({ history, user }) {
       {/* 3D Forest in Fullscreen */}
       <div className="w-full max-w-5xl flex-grow">
         {history.length > 0 ? (
-          <div className="relative group h-[600px]">
+          <div className="group">
             <Garden entries={history} />
-            <div className="absolute bottom-4 right-4 text-xs text-gray-500 opacity-0 group-hover:opacity-100 transition-opacity">
+            <div className="mt-3 text-right text-xs text-gray-500 opacity-0 transition-opacity group-hover:opacity-100">
               Drag to rotate • Scroll to zoom
             </div>
           </div>

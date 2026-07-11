@@ -3,23 +3,32 @@ import mongoose from 'mongoose';
 const entrySchema = new mongoose.Schema({
   text: {
     type: String,
-    required: true
+    required: true,
+    trim: true,
+    maxlength: 10000,
   },
   moodScore: {
     type: Number,
-    required: true
+    required: true,
+    min: 1,
+    max: 10,
   },
   persona: {
     type: String,
-    required: true
+    required: true,
+    trim: true,
+    maxlength: 100,
   },
   color: {
     type: String,
-    required: true
+    required: true,
+    match: /^#[0-9a-fA-F]{6}$/,
   },
   growthScale: {
     type: Number,
-    required: true
+    required: true,
+    min: 1,
+    max: 5,
   },
   // --- NEW FIELD: LINK TO USER ---
   user: {

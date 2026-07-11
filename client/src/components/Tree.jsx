@@ -1,83 +1,116 @@
-import React, { memo, useMemo } from "react";
+import React, { memo, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { useGLTF } from '@react-three/drei';
+import * as THREE from 'three';
+
+const TREE_MODELS = {
+  young: '/models/tree_young.glb',
+  mature: '/models/tree_mature.glb',
+  elderly: '/models/tree_elderly.glb',
+};
+
+const BASE_SCALES = {
+  young: 0.008,
+  mature: 0.012,
+  elderly: 0.016,
+};
+
+const LEAF_PATTERN = /leaf|leaves|foliage|canopy|crown|bl.?tter/i;
+const TRUNK_PATTERN = /trunk|branch|bark|wood|root|zweig|baumstamm|stumpf/i;
+
+function isLeafMesh(mesh) {
+  const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  const materialNames = materials.map((material) => material?.name || '').join(' ');
+  const descriptor = `${mesh.name || ''} ${materialNames}`;
+
+  if (LEAF_PATTERN.test(descriptor)) return true;
+  if (TRUNK_PATTERN.test(descriptor)) return false;
+
+  // Some exported GLTFs use generic mesh names. In that case, preserve clearly woody
+  // materials and treat the remaining colourable mesh as foliage.
+  return materials.some((material) => material?.color && !TRUNK_PATTERN.test(material?.name || ''));
+}
+
+function cloneWithLeafColor(scene, color) {
+  const clonedScene = scene.clone(true);
+  const hasColorOverride = /^#[0-9a-f]{6}$/i.test(color);
+
+  clonedScene.traverse((node) => {
+    if (!node.isMesh) return;
+
+    node.castShadow = true;
+    node.receiveShadow = true;
+
+    if (!hasColorOverride || !isLeafMesh(node)) return;
+
+    const applyLeafColor = (material) => {
+      if (!material) return material;
+      const clonedMaterial = material.clone();
+      
+      // Preserve texture/baked colors while applying mood hue mapping subtly
+      if (clonedMaterial.color) {
+        const originalColor = clonedMaterial.color.clone();
+        const moodColor = new THREE.Color(color);
+        originalColor.lerp(moodColor, 0.4); // Blend 40% mood color with 60% original asset color
+        clonedMaterial.color.copy(originalColor);
+      }
+      
+      // Add subtle emissive glow to represent the mood
+      if (clonedMaterial.emissive) {
+        clonedMaterial.emissive.set(color);
+        clonedMaterial.emissiveIntensity = 0.2;
+      }
+      
+      return clonedMaterial;
+    };
+
+    node.material = Array.isArray(node.material)
+      ? node.material.map(applyLeafColor)
+      : applyLeafColor(node.material);
+  });
+
+  return clonedScene;
+}
 
 export function Tree({
-  moodScore = 0.5,
-  color = "#2ecc71",
-  growthScale = 1,
+  ageGroup,
+  color,
+  growthScale = 3,
+  isVisible = true,
   onSelect,
   entry,
 }) {
-  // clamp helpers
-  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const treeRef = useRef(null);
+  const resolvedAgeGroup = TREE_MODELS[ageGroup] ? ageGroup : 'mature';
+  const { scene } = useGLTF(TREE_MODELS[resolvedAgeGroup]);
+  const treeScene = useMemo(() => cloneWithLeafColor(scene, color), [scene, color]);
+  const normalizedGrowth = Math.max(0.55, Math.min(1, Number(growthScale) / 5 || 0.55));
+  
+  const baseScale = BASE_SCALES[resolvedAgeGroup] || 0.22;
+  const finalScale = baseScale * normalizedGrowth;
 
-  const leafColor = useMemo(() => {
-    const f = clamp01(moodScore);
-    const hex = color.replace("#", "");
-    const r = parseInt(hex.substring(0, 2), 16);
-    const g = parseInt(hex.substring(2, 4), 16);
-    const b = parseInt(hex.substring(4, 6), 16);
-    const mix = (c) => Math.round(c + (255 - c) * f);
-    const toHex = (n) => n.toString(16).padStart(2, "0");
-    return `#${toHex(mix(r))}${toHex(mix(g))}${toHex(mix(b))}`;
-  }, [color, moodScore]);
-
-  const trunkColor = useMemo(() => {
-    const base = { r: 139, g: 90, b: 43 };
-    const darken = 1 - 0.3 * clamp01(moodScore);
-    const toHex = (n) => Math.round(n * darken).toString(16).padStart(2, "0");
-    return `#${toHex(base.r)}${toHex(base.g)}${toHex(base.b)}`;
-  }, [moodScore]);
-
-  const baseTrunkHeight = 1.2;
-  const baseTrunkRadius = 0.12;
-  const trunkHeight = baseTrunkHeight * clamp01(growthScale);
-  const trunkRadius = baseTrunkRadius * (0.6 + 0.8 * clamp01(growthScale));
-
-  const tiers = [
-    { radius: 0.9, height: 0.9, yOffset: 0.0 },
-    { radius: 0.65, height: 0.7, yOffset: 0.6 },
-    { radius: 0.45, height: 0.6, yOffset: 1.05 },
-  ].map((t) => ({
-    ...t,
-    radius: t.radius * 0.8 * clamp01(growthScale) * (0.8 + 0.4 * clamp01(moodScore)),
-    height: t.height * 0.8 * clamp01(growthScale) * (0.9 + 0.2 * clamp01(moodScore)),
-    yOffset: t.yOffset * clamp01(growthScale),
-  }));
+  useFrame((_, delta) => {
+    if (!treeRef.current) return;
+    const targetScale = isVisible ? 1 : 0.001;
+    const nextScale = treeRef.current.scale.x + (targetScale - treeRef.current.scale.x) * Math.min(delta * 8, 1);
+    treeRef.current.scale.setScalar(nextScale);
+  });
 
   return (
     <group
-      scale={[1, 1, 1]}
-      onClick={(e) => {
-        e.stopPropagation();
-        if (onSelect) onSelect(entry);
+      ref={treeRef}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (isVisible && onSelect) onSelect(entry);
       }}
     >
-      <mesh position={[0, trunkHeight / 2, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[trunkRadius * 0.9, trunkRadius, trunkHeight, 8]} />
-        <meshStandardMaterial color={trunkColor} flatShading />
-      </mesh>
-
-      <group position={[0, trunkHeight, 0]}>
-        {tiers.map((t, i) => (
-          <mesh
-            key={i}
-            position={[0, t.yOffset, 0]}
-            rotation={[0, 0, 0]}
-            castShadow
-            receiveShadow
-          >
-            <coneGeometry args={[t.radius, t.height, 6]} />
-            <meshStandardMaterial color={leafColor} flatShading />
-          </mesh>
-        ))}
-
-        <mesh position={[0, tiers[2].yOffset + tiers[2].height * 0.6, 0]} castShadow receiveShadow>
-          <icosahedronGeometry args={[0.18 * clamp01(growthScale) * (1 + 0.2 * moodScore), 0]} />
-          <meshStandardMaterial color={leafColor} flatShading />
-        </mesh>
-      </group>
+      <primitive object={treeScene} scale={finalScale} />
     </group>
   );
 }
+
+useGLTF.preload('/models/tree_young.glb');
+useGLTF.preload('/models/tree_mature.glb');
+useGLTF.preload('/models/tree_elderly.glb');
 
 export default memo(Tree);

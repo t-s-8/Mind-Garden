@@ -1,5 +1,6 @@
-POST http://localhost:5000/api/journal
+POST http://localhost:5050/api/journal
 Content-Type: application/json
+Authorization: Bearer <your-jwt-token>
 
 {
   "text": "Today was a productive day. I finally got my backend API to connect to the database and analyzed my first thought with AI."

@@ -34,13 +34,13 @@ export default function GrowthCard({ entry, onClose }) {
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
 
       <div
-        className="relative w-11/12 max-w-lg p-6 rounded-xl border-2 border-orange-500/60 bg-black/60 text-white shadow-2xl"
+        className="relative w-11/12 max-w-lg p-6 rounded-xl border-2 border-emerald-500/60 bg-black/60 text-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
       >
         <div className="flex items-start justify-between">
-          <h3 className="text-xl font-semibold text-orange-400">Growth Details</h3>
+          <h3 className="text-xl font-semibold text-emerald-400">Growth Details</h3>
           <button
             onClick={onClose}
             className="text-white/80 hover:text-white ml-4"
@@ -58,15 +58,15 @@ export default function GrowthCard({ entry, onClose }) {
           </div>
 
           <div className="flex items-center justify-between text-sm text-white/80">
-            <div> Mood: <span className="text-orange-300 font-medium">{entry.moodScore ?? '—'}/10</span> </div>
-            <div> Persona: <span className="text-orange-300 font-medium">{entry.aiPersona || entry.persona || 'Unknown'}</span> </div>
+            <div> Mood: <span className="text-green-300 font-medium">{entry.moodScore ?? '—'}/10</span> </div>
+            <div> Persona: <span className="text-green-300 font-medium">{entry.aiPersona || entry.persona || 'Unknown'}</span> </div>
           </div>
         </div>
 
         <div className="mt-5 flex justify-end">
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-md bg-gradient-to-r from-orange-500 to-red-500 hover:scale-105 transition-transform"
+            className="px-4 py-2 rounded-md bg-gradient-to-r from-emerald-500 to-green-700 hover:scale-105 transition-transform"
           >
             Close
           </button>

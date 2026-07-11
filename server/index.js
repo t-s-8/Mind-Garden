@@ -5,7 +5,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import Entry from './models/Entry.js';
-import OpenAI from "openai";
+import { GoogleGenAI } from '@google/genai';
 import authRoutes from './routes/authRoutes.js';
 import { protect } from './middleware/auth.js';
 
@@ -40,7 +40,9 @@ app.use(cors({
     // Allow requests with no origin (like curl, mobile apps)
     if (!origin) return callback(null, true);
     if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
-    return callback(new Error('CORS policy: Origin not allowed'));
+    const error = new Error('CORS policy: Origin not allowed');
+    error.status = 403;
+    return callback(error);
   },
   credentials: true,
 }));
@@ -55,11 +57,7 @@ app.use(express.urlencoded({ extended: true, limit: '50kb' }));
 // XSS sanitization - SKIP for auth routes (credentials are JWTs, not user input)
 // We'll apply xss() selectively after auth routes
 
-// --- AI Setup (Groq) ---
-const groq = new OpenAI({
-  apiKey: process.env.GROQ_API_KEY,
-  baseURL: "https://api.groq.com/openai/v1",
-});
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 // --- Rate Limiters ---
 const loginLimiter = rateLimit({
@@ -95,36 +93,67 @@ app.use('/api/journal', journalLimiter);
 
 // --- Journal Analysis Route (Protected) ---
 app.post('/api/journal', protect, async (req, res) => {
-  console.log("🚀 AUTHENTICATED USER PLANTING:", req.user.id);
-  
   try {
-    const { text } = req.body;
-    if (!text || !text.trim()) {
+    const text = typeof req.body.text === 'string' ? req.body.text.trim() : '';
+    if (!text) {
       return res.status(400).json({ error: 'Text is required.' });
     }
+    if (text.length > 10000) {
+      return res.status(400).json({ error: 'Text must be 10,000 characters or fewer.' });
+    }
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(503).json({ error: 'Journal analysis is not configured.' });
+    }
 
-    // Call Groq AI for analysis
-    const completion = await groq.chat.completions.create({
-      model: "llama-3.3-70b-versatile",
-      messages: [
-        {
-          role: "system",
-          content: "You are a journal analyzer. Return ONLY a valid JSON object with keys: moodScore (1-10), persona (string), color (hex string), and growthScale (1-5)."
-        },
-        { role: "user", content: text }
-      ],
-      response_format: { type: "json_object" }
+    const prompt = `
+   Analyze the following journal entry and extract behavioral data.
+   You must return a valid JSON object matching this schema strictly.
+
+   Schema:
+   {
+   "moodScore": number between 1 and 10,
+   "persona": "a distinct two-word descriptor of the emotional state",
+   "color": "a hex color code representing the mood"
+   }
+
+      Journal Entry: "${text}"
+    `;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+      },
     });
 
-    const analysis = JSON.parse(completion.choices[0].message.content);
+    let analysis;
+    try {
+      analysis = JSON.parse(response.text);
+    } catch {
+      return res.status(502).json({ error: 'Journal analysis returned an invalid response.' });
+    }
+
+    const moodScore = Number(analysis.moodScore);
+    // Growth scale remains required by the existing Entry model; derive it from Gemini's required mood score.
+    const growthScale = Math.min(5, Math.max(1, Math.ceil(moodScore / 2)));
+    const persona = typeof analysis.persona === 'string' ? analysis.persona.trim() : '';
+    const color = typeof analysis.color === 'string' ? analysis.color.trim() : '';
+    if (
+      !Number.isInteger(moodScore) || moodScore < 1 || moodScore > 10 ||
+      !Number.isInteger(growthScale) || growthScale < 1 || growthScale > 5 ||
+      !persona || persona.length > 100 || !/^#[0-9a-f]{6}$/i.test(color)
+    ) {
+      return res.status(502).json({ error: 'Journal analysis returned invalid values.' });
+    }
 
     // Save to MongoDB with the USER ID from the token
     const entry = new Entry({
       text,
-      moodScore: analysis.moodScore,
-      persona: analysis.persona,
-      color: analysis.color,
-      growthScale: analysis.growthScale,
+      moodScore,
+      persona,
+      color,
+      growthScale,
       user: req.user.id // Critical: Links entry to the logged-in user
     });
     
@@ -156,36 +185,40 @@ app.get('/', (req, res) => {
 
 // --- Database & Server Start ---
 const connectDB = async () => {
-  try {
-    if (process.env.MONGODB_URI) {
-      await mongoose.connect(process.env.MONGODB_URI);
-      console.log('MongoDB connected successfully');
-    } else {
-      console.error('MONGODB_URI not found in .env');
-    }
-  } catch (error) {
-    console.error('MongoDB connection error:', error);
-    process.exit(1);
+  if (!process.env.MONGODB_URI) {
+    throw new Error('MONGODB_URI is required.');
   }
+  await mongoose.connect(process.env.MONGODB_URI);
+  console.log('MongoDB connected successfully');
 };
 
 const startServer = async () => {
+  if (!process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET is required.');
+  }
   await connectDB();
-  const server = app.listen(PORT, () => {
+  return app.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
     console.log(`CORS enabled for: ${ALLOWED_ORIGINS.join(', ')}`);
   });
 
-  // Centralized error handler (last middleware)
-  app.use((err, req, res, next) => {
-    console.error('Unhandled Error:', err);
-    const safe = { error: 'Internal Server Error' };
-    if (process.env.NODE_ENV !== 'production') {
-      safe.details = err.message;
-    }
-    res.status(err.status || 500).json(safe);
-  });
-  return server;
 };
 
-startServer();
+// Centralized error handler (must be registered after all routes and before listening).
+app.use((err, req, res, next) => {
+  console.error('Unhandled Error:', err);
+  const safe = { error: err.status === 403 ? err.message : 'Internal Server Error' };
+  if (process.env.NODE_ENV !== 'production' && err.status !== 403) {
+    safe.details = err.message;
+  }
+  res.status(err.status || 500).json(safe);
+});
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  startServer().catch((error) => {
+    console.error('Server startup failed:', error.message);
+    process.exit(1);
+  });
+}
+
+export { app, connectDB, startServer };

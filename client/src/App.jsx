@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Landing from './pages/Landing';
@@ -11,7 +11,14 @@ function App() {
   const [token, setToken] = useState(() => localStorage.getItem('token') || null);
   const [user, setUser] = useState(() => {
     const storedUser = localStorage.getItem('user');
-    return storedUser ? JSON.parse(storedUser) : null;
+    if (!storedUser) return null;
+
+    try {
+      return JSON.parse(storedUser);
+    } catch {
+      localStorage.removeItem('user');
+      return null;
+    }
   });
   const [history, setHistory] = useState([]);
 
@@ -24,16 +31,7 @@ function App() {
     }
   }, [token]);
 
-  // Fetch history when token changes
-  useEffect(() => {
-    if (token) {
-      fetchHistory();
-    } else {
-      setHistory([]);
-    }
-  }, [token]);
-
-  const fetchHistory = async () => {
+  const fetchHistory = useCallback(async () => {
     if (!token) return;
     try {
       // FIX: Using dynamic template literals pointing to production API
@@ -43,10 +41,20 @@ function App() {
         },
       });
       setHistory(res.data);
-    } catch (err) {
-      console.error("History fetch failed");
+    } catch (error) {
+      console.error('History fetch failed:', error);
     }
-  };
+  }, [token]);
+
+  // Fetch history when token changes
+  useEffect(() => {
+    if (token) {
+      const requestId = window.setTimeout(() => {
+        void fetchHistory();
+      }, 0);
+      return () => window.clearTimeout(requestId);
+    }
+  }, [fetchHistory, token]);
 
   // Called when login (Google or Email) succeeds from LoginModal
   const handleLoginSuccess = (newToken, userData) => {
@@ -91,7 +99,6 @@ function App() {
           element={
             <GardenPage
               history={history}
-              user={user}
             />
           }
         />

@@ -3,7 +3,6 @@ import { OAuth2Client } from 'google-auth-library';
 import User from '../models/User.js';
 import jwt from 'jsonwebtoken';
 
-// Fallback client id for local dev (matches client/src/main.jsx default). Prefer setting GOOGLE_CLIENT_ID in .env.
 const FALLBACK_GOOGLE_CLIENT_ID = '867761111023-ip4ho6cbv528t2hrop1945i909simsdl.apps.googleusercontent.com';
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || FALLBACK_GOOGLE_CLIENT_ID;
 const client = new OAuth2Client(GOOGLE_CLIENT_ID);
@@ -55,7 +54,9 @@ export const googleLogin = async (req, res) => {
 
 // Email/Password Registration
 export const register = async (req, res) => {
-  const { name, email, password } = req.body;
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const { password } = req.body;
 
   if (!name || !email || !password) {
     return res.status(400).json({ error: "Please provide name, email, and password" });
@@ -98,7 +99,8 @@ export const register = async (req, res) => {
 
 // Email/Password Login
 export const login = async (req, res) => {
-  const { email, password } = req.body;
+  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const { password } = req.body;
 
   if (!email || !password) {
     return res.status(400).json({ error: "Please provide email and password" });
