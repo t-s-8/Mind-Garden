@@ -5,7 +5,6 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import Entry from './models/Entry.js';
-import { GoogleGenAI } from '@google/genai';
 import authRoutes from './routes/authRoutes.js';
 import { protect } from './middleware/auth.js';
 
@@ -57,7 +56,7 @@ app.use(express.urlencoded({ extended: true, limit: '50kb' }));
 // XSS sanitization - SKIP for auth routes (credentials are JWTs, not user input)
 // We'll apply xss() selectively after auth routes
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+
 
 // --- Rate Limiters ---
 const loginLimiter = rateLimit({
@@ -101,7 +100,7 @@ app.post('/api/journal', protect, async (req, res) => {
     if (text.length > 10000) {
       return res.status(400).json({ error: 'Text must be 10,000 characters or fewer.' });
     }
-    if (!process.env.GEMINI_API_KEY) {
+    if (!process.env.OPENROUTER_API_KEY) {
       return res.status(503).json({ error: 'Journal analysis is not configured.' });
     }
 
@@ -119,19 +118,43 @@ app.post('/api/journal', protect, async (req, res) => {
       Journal Entry: "${text}"
     `;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${process.env.OPENROUTER_API_KEY}`,
+        'Content-Type': 'application/json'
       },
+      body: JSON.stringify({
+        model: 'meta-llama/llama-3-8b-instruct:free',
+        messages: [{ role: 'user', content: prompt }]
+      })
     });
+
+    if (!response.ok) {
+      throw new Error(`OpenRouter API responded with status ${response.status}`);
+    }
+
+    const data = await response.json();
+    const textResponse = data.choices?.[0]?.message?.content;
+    if (!textResponse) {
+      throw new Error('OpenRouter API returned an empty response');
+    }
 
     let analysis;
     try {
-      analysis = JSON.parse(response.text);
+      analysis = JSON.parse(textResponse);
     } catch {
-      return res.status(502).json({ error: 'Journal analysis returned an invalid response.' });
+      // Fallback if free models return markdown-wrapped JSON (e.g. ```json ... ```)
+      const jsonMatch = textResponse.match(/```json\s*([\s\S]*?)\s*```/) || textResponse.match(/```\s*([\s\S]*?)\s*```/);
+      if (jsonMatch && jsonMatch[1]) {
+        try {
+          analysis = JSON.parse(jsonMatch[1]);
+        } catch {
+          return res.status(502).json({ error: 'Journal analysis returned an invalid response.' });
+        }
+      } else {
+        return res.status(502).json({ error: 'Journal analysis returned an invalid response.' });
+      }
     }
 
     const moodScore = Number(analysis.moodScore);
