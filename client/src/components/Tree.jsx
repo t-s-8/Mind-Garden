@@ -105,7 +105,7 @@ export function Tree({
       ? Math.max(0.6, Math.min(1.5, growth / 3))
       : 1.0;
     
-    return Math.max(1.0, baseLayoutScale * growthMultiplier);
+    return Math.max(1.0, baseLayoutScale * growthMultiplier) * 0.01;
   }, [baseLayoutScale, growthScale]);
 
   // Align cloned scene base to Y=0 to avoid downward clipping
