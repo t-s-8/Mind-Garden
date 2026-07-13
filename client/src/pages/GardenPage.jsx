@@ -26,7 +26,17 @@ function GardenPage({ history }) {
       <div className="w-full max-w-5xl flex-grow">
         {history.length > 0 ? (
           <div className="group">
-            <Garden entries={history} />
+            <React.Suspense fallback={
+              <div className="h-[600px] flex flex-col items-center justify-center border border-dashed border-white/10 rounded-2xl bg-white/5 text-emerald-400">
+                <div className="flex flex-col items-center gap-3">
+                  <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-emerald-500"></div>
+                  <span className="text-sm font-semibold uppercase tracking-wider animate-pulse">Loading 3D Garden Assets...</span>
+                  <span className="text-[11px] text-gray-500">This might take a few moments for large assets (42MB)</span>
+                </div>
+              </div>
+            }>
+              <Garden entries={history} />
+            </React.Suspense>
             <div className="mt-3 text-right text-xs text-gray-500 opacity-0 transition-opacity group-hover:opacity-100">
               Drag to rotate • Scroll to zoom
             </div>
