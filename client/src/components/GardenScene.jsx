@@ -4,6 +4,33 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Stars, ContactShadows } from '@react-three/drei';
 import Tree from './Tree';
 
+const GRID_COLUMNS = 8;
+const GRID_ROWS = 8;
+const GRID_SPACING = 3.5;
+const GRID_MIN_RADIUS = 1.5;
+const GRID_MAX_RADIUS = 10.0;
+const GRID_ORDER_SEED = 19871234;
+
+const GRID_SLOTS = (() => {
+  const slots = [];
+  const halfWidth = ((GRID_COLUMNS - 1) * GRID_SPACING) / 2;
+  const halfDepth = ((GRID_ROWS - 1) * GRID_SPACING) / 2;
+
+  for (let row = 0; row < GRID_ROWS; row += 1) {
+    for (let col = 0; col < GRID_COLUMNS; col += 1) {
+      const x = col * GRID_SPACING - halfWidth;
+      const z = row * GRID_SPACING - halfDepth;
+      const distance = Math.sqrt(x * x + z * z);
+
+      if (distance >= GRID_MIN_RADIUS && distance <= GRID_MAX_RADIUS) {
+        slots.push({ x, z });
+      }
+    }
+  }
+
+  return slots;
+})();
+
 function getAgeGroup(lifecycleStage) {
   if (lifecycleStage === 'newest') return 'young';
   if (lifecycleStage === 'oldest') return 'elderly';
@@ -21,6 +48,41 @@ function matchesMoodFilter(entry, filter) {
   return moodScore <= 3;
 }
 
+function stableHash(value) {
+  let hash = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    hash = (hash * 31 + value.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
+
+function seededRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+}
+
+function stableShuffle(items, seed) {
+  const result = [...items];
+  const random = seededRandom(seed);
+
+  for (let i = result.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+
+  return result;
+}
+
+function getIdJitter(id, maxOffset = 0.4) {
+  const hash = stableHash(id);
+  const x = ((hash & 0xffff) / 0xffff) * 2 - 1;
+  const z = (((hash >>> 16) & 0xffff) / 0xffff) * 2 - 1;
+  return { x: x * maxOffset, z: z * maxOffset };
+}
+
 function GrassyBase({ scene, forwardRef }) {
   useEffect(() => {
     if (!scene) return;
@@ -31,8 +93,8 @@ function GrassyBase({ scene, forwardRef }) {
     });
   }, [scene]);
 
-  // Scale down the island and position it below the spiral to act as a floating centerpiece foundation
-  return <primitive ref={forwardRef} object={scene} position={[0, -4.5, 0]} scale={[0.55, 0.55, 0.55]} />;
+  // Render the primitive object centered flush at [0, -0.2, 0] with [1, 1, 1] scale
+  return <primitive ref={forwardRef} object={scene} position={[0, -0.2, 0]} scale={[1, 1, 1]} />;
 }
 
 // Camera transition controller using R3F useFrame
@@ -73,10 +135,10 @@ function CameraController({ focusedTreeId, treePositions, onFocusComplete, contr
     const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
     const targetPos = targetTreePos.current;
-    // Target the tree trunk center
-    const destTarget = new THREE.Vector3(targetPos.x, targetPos.y + 1.2, targetPos.z);
+    // Target the tree trunk center (y locked at 0)
+    const destTarget = new THREE.Vector3(targetPos.x, 1.2, targetPos.z);
     // Position the camera slightly offset from the target tree
-    const destCamera = new THREE.Vector3(targetPos.x + 5, targetPos.y + 4, targetPos.z + 5);
+    const destCamera = new THREE.Vector3(targetPos.x + 5, 4, targetPos.z + 5);
 
     // Interpolate controls target
     if (controlsRef.current) {
@@ -104,36 +166,22 @@ export function GardenScene({ entries, activeFilter, onSelect, islandScene, focu
   const islandRef = useRef(null);
   const controlsRef = useRef(null);
 
-  // Math-driven spacing layout algorithm: Fermat's Fibonacci Spiral
-  // Position is fully deterministic based on the entry's chronological index
   const treePositions = useMemo(() => {
     const map = new Map();
     if (!entries?.length) return map;
 
-    const goldenAngle = 137.5 * (Math.PI / 180); // ~2.399963 radians (Golden Angle)
-    const spacing = 4.0; // Distance modifier between adjacent elements
+    const orderedSlots = stableShuffle(GRID_SLOTS, GRID_ORDER_SEED);
 
-    entries.forEach((entry, i) => {
+    entries.forEach((entry, index) => {
       if (!entry?._id) return;
-
-      // Fermat's spiral: r = c * sqrt(i)
-      const r = spacing * Math.sqrt(i + 1);
-      const theta = i * goldenAngle;
-
-      const x = r * Math.cos(theta);
-      const z = r * Math.sin(theta);
-      const y = i * 0.5; // Steadily ascend Y coordinate per tree (Stepped Greenhouse design)
-
-      map.set(entry._id, { x, y, z });
+      const slot = orderedSlots[index % orderedSlots.length] || { x: 0, z: 0 };
+      const jitter = getIdJitter(entry._id);
+      const x = slot.x + jitter.x;
+      const z = slot.z + jitter.z;
+      map.set(entry._id, { x, y: 0.0, z });
     });
 
     return map;
-  }, [entries]);
-
-  // Center target height at the exact vertical midpoint of our spiral tower
-  const midHeight = useMemo(() => {
-    if (!entries?.length) return 0;
-    return ((entries.length - 1) * 0.5) / 2;
   }, [entries]);
 
   // Keep auto-rotation enabled initially but turn it off if focused
@@ -158,42 +206,22 @@ export function GardenScene({ entries, activeFilter, onSelect, islandScene, focu
       <Stars radius={120} depth={50} count={800} factor={4} fade speed={1} />
 
       <group position={[0, -0.5, 0]}>
-        {/* Floating foundation centerpiece at bottom */}
         <GrassyBase scene={islandScene} forwardRef={islandRef} />
 
         {(entries || []).map((entry) => {
           const pos = treePositions.get(entry._id) || { x: 0, y: 0, z: 0 };
-          const isVisible = matchesMoodFilter(entry, activeFilter);
-
           return (
-            <group key={entry._id}>
-              {/* Stepping Stone Platform under tree */}
-              {isVisible && (
-                <mesh position={[pos.x, pos.y - 0.1, pos.z]} receiveShadow castShadow>
-                  <cylinderGeometry args={[1.6, 1.7, 0.25, 32]} />
-                  <meshStandardMaterial
-                    color="#111c14" // Deep slate black
-                    roughness={0.7}
-                    metalness={0.2}
-                    emissive="#10b981"
-                    emissiveIntensity={0.06} // Elegant emerald outline glow
-                  />
-                </mesh>
-              )}
-
-              {/* The Tree */}
-              <group position={[pos.x, pos.y, pos.z]}>
-                <Tree
-                  moodScore={entry.moodScore}
-                  growthScale={entry.growthScale}
-                  color={entry.color}
-                  lifecycle={entry.lifecycle}
-                  ageGroup={getAgeGroup(entry.lifecycle?.stage)}
-                  isVisible={isVisible}
-                  entry={entry}
-                  onSelect={onSelect}
-                />
-              </group>
+            <group key={entry._id} position={[pos.x, 0, pos.z]}>
+              <Tree
+                moodScore={entry.moodScore}
+                growthScale={entry.growthScale}
+                color={entry.color}
+                lifecycle={entry.lifecycle}
+                ageGroup={getAgeGroup(entry.lifecycle?.stage)}
+                isVisible={matchesMoodFilter(entry, activeFilter)}
+                entry={entry}
+                onSelect={onSelect}
+              />
             </group>
           );
         })}
@@ -205,7 +233,7 @@ export function GardenScene({ entries, activeFilter, onSelect, islandScene, focu
         ref={controlsRef}
         enableZoom
         enablePan
-        target={[0, midHeight, 0]} // Pivot centered dynamically on the midpoint height
+        target={[0, 0.5, 0]} // Orbit camera pivot focused slightly above center ground
         autoRotate={shouldAutoRotate}
         autoRotateSpeed={2}
         dampingFactor={0.05}

@@ -9,64 +9,71 @@ const TREE_MODELS = {
   elderly: '/models/tree_elderly.glb',
 };
 
-const BASE_SCALES = {
-  young: 0.008,
-  mature: 0.012,
-  elderly: 0.016,
-};
-
-const LEAF_PATTERN = /leaf|leaves|foliage|canopy|crown|bl.?tter/i;
-const TRUNK_PATTERN = /trunk|branch|bark|wood|root|zweig|baumstamm|stumpf/i;
-
-function isLeafMesh(mesh) {
-  const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-  const materialNames = materials.map((material) => material?.name || '').join(' ');
-  const descriptor = `${mesh.name || ''} ${materialNames}`;
-
-  if (LEAF_PATTERN.test(descriptor)) return true;
-  if (TRUNK_PATTERN.test(descriptor)) return false;
-
-  // Some exported GLTFs use generic mesh names. In that case, preserve clearly woody
-  // materials and treat the remaining colourable mesh as foliage.
-  return materials.some((material) => material?.color && !TRUNK_PATTERN.test(material?.name || ''));
-}
-
-function cloneWithLeafColor(scene, color) {
+function applyColorToScene(scene, color) {
   const clonedScene = scene.clone(true);
   const hasColorOverride = /^#[0-9a-f]{6}$/i.test(color);
 
+  // Set default shadow properties
+  clonedScene.traverse((node) => {
+    if (node.isMesh) {
+      node.castShadow = true;
+      node.receiveShadow = true;
+    }
+  });
+
+  if (!hasColorOverride) {
+    return clonedScene;
+  }
+
+  // 1. Detect if there are any leaf/foliage meshes in the hierarchy
+  let leafMeshesExist = false;
+  clonedScene.traverse((node) => {
+    if (node.isMesh) {
+      const name = (node.name || '').toLowerCase();
+      if (name.includes('leaf') || name.includes('leaves') || name.includes('foliage')) {
+        leafMeshesExist = true;
+      }
+    }
+  });
+
+  // 2. Process materials: trunks preserve textures, leaves get color/glow
   clonedScene.traverse((node) => {
     if (!node.isMesh) return;
 
-    node.castShadow = true;
-    node.receiveShadow = true;
+    const name = (node.name || '').toLowerCase();
+    const isLeaf = name.includes('leaf') || name.includes('leaves') || name.includes('foliage');
 
-    if (!hasColorOverride || !isLeafMesh(node)) return;
-
-    const applyLeafColor = (material) => {
+    const applyColor = (material) => {
       if (!material) return material;
       const clonedMaterial = material.clone();
-      
-      // Preserve texture/baked colors while applying mood hue mapping subtly
-      if (clonedMaterial.color) {
-        const originalColor = clonedMaterial.color.clone();
-        const moodColor = new THREE.Color(color);
-        originalColor.lerp(moodColor, 0.4); // Blend 40% mood color with 60% original asset color
-        clonedMaterial.color.copy(originalColor);
+
+      if (leafMeshesExist) {
+        // Isolated leaf layer found: only color leaf meshes
+        if (isLeaf) {
+          if (clonedMaterial.color) {
+            const originalColor = clonedMaterial.color.clone();
+            const moodColor = new THREE.Color(color);
+            originalColor.lerp(moodColor, 0.4); // Blend 40% mood color
+            clonedMaterial.color.copy(originalColor);
+          }
+          if (clonedMaterial.emissive) {
+            clonedMaterial.emissive.set(color);
+            clonedMaterial.emissiveIntensity = 0.2;
+          }
+        }
+      } else {
+        // No leaf layer isolated: apply mood color as a soft ambient emission override
+        if (clonedMaterial.emissive) {
+          clonedMaterial.emissive.set(color);
+          clonedMaterial.emissiveIntensity = 0.15;
+        }
       }
-      
-      // Add subtle emissive glow to represent the mood
-      if (clonedMaterial.emissive) {
-        clonedMaterial.emissive.set(color);
-        clonedMaterial.emissiveIntensity = 0.2;
-      }
-      
       return clonedMaterial;
     };
 
     node.material = Array.isArray(node.material)
-      ? node.material.map(applyLeafColor)
-      : applyLeafColor(node.material);
+      ? node.material.map(applyColor)
+      : applyColor(node.material);
   });
 
   return clonedScene;
@@ -83,11 +90,38 @@ export function Tree({
   const treeRef = useRef(null);
   const resolvedAgeGroup = TREE_MODELS[ageGroup] ? ageGroup : 'mature';
   const { scene } = useGLTF(TREE_MODELS[resolvedAgeGroup]);
-  const treeScene = useMemo(() => cloneWithLeafColor(scene, color), [scene, color]);
-  const normalizedGrowth = Math.max(0.55, Math.min(1, Number(growthScale) / 5 || 0.55));
-  
-  const baseScale = BASE_SCALES[resolvedAgeGroup] || 0.22;
-  const finalScale = baseScale * normalizedGrowth;
+
+  // Compute base layout scales using useMemo based on ageGroup
+  const baseLayoutScale = useMemo(() => {
+    if (resolvedAgeGroup === 'young') return 1.8;
+    if (resolvedAgeGroup === 'elderly') return 2.6;
+    return 2.2; // fallback mature
+  }, [resolvedAgeGroup]);
+
+  // Calculate final scale ensuring it doesn't drop below threshold
+  const finalScale = useMemo(() => {
+    const growth = Number(growthScale);
+    const growthMultiplier = Number.isFinite(growth)
+      ? Math.max(0.6, Math.min(1.5, growth / 3))
+      : 1.0;
+    
+    return Math.max(1.0, baseLayoutScale * growthMultiplier);
+  }, [baseLayoutScale, growthScale]);
+
+  // Align cloned scene base to Y=0 to avoid downward clipping
+  const treeScene = useMemo(() => {
+    const cloned = applyColorToScene(scene, color);
+    
+    cloned.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(cloned);
+    const minY = box.min.y;
+    
+    cloned.children.forEach((child) => {
+      child.position.y -= minY;
+    });
+    
+    return cloned;
+  }, [scene, color]);
 
   useFrame((_, delta) => {
     if (!treeRef.current) return;
@@ -102,6 +136,16 @@ export function Tree({
       onClick={(event) => {
         event.stopPropagation();
         if (isVisible && onSelect) onSelect(entry);
+      }}
+      onPointerOver={(event) => {
+        event.stopPropagation();
+        if (isVisible) {
+          document.body.style.cursor = 'pointer';
+        }
+      }}
+      onPointerOut={(event) => {
+        event.stopPropagation();
+        document.body.style.cursor = 'default';
       }}
     >
       <primitive object={treeScene} scale={finalScale} />
