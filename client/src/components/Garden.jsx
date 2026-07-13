@@ -1,9 +1,7 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
-import * as THREE from 'three';
-import { Canvas } from '@react-three/fiber';
-import { OrbitControls, Stars, ContactShadows, useGLTF } from '@react-three/drei';
-import Tree from './Tree';
+import { useGLTF } from '@react-three/drei';
 import GardenCalendar from './GardenCalendar';
+import GardenScene from './GardenScene';
 
 const MOOD_FILTERS = [
   { id: 'all', label: 'All Trees' },
@@ -42,215 +40,25 @@ function getLifecycleStage(index, total) {
   return 'mature';
 }
 
-function getAgeGroup(lifecycleStage) {
-  if (lifecycleStage === 'newest') return 'young';
-  if (lifecycleStage === 'oldest') return 'elderly';
-  return 'mature';
-}
-
-function matchesMoodFilter(entry, filter) {
-  if (filter === 'all') return true;
-  const moodScore = Number(entry.moodScore);
-  if (!Number.isFinite(moodScore)) return false;
-
-  if (filter === 'excellent') return moodScore >= 8;
-  if (filter === 'good') return moodScore >= 6 && moodScore <= 7;
-  if (filter === 'neutral') return moodScore >= 4 && moodScore <= 5;
-  return moodScore <= 3;
-}
-
 function getDayKey(entry) {
   const timestamp = new Date(entry.createdAt || entry.date || '').getTime();
   if (Number.isNaN(timestamp)) return null;
   return new Date(timestamp).toLocaleDateString('en-CA');
 }
 
-const GRID_COLUMNS = 15;
-const GRID_ROWS = 15;
-const GRID_SPACING = 2.0;
-const GRID_MIN_RADIUS = 0.5;
-const GRID_MAX_RADIUS = 8.5;
-const GRID_ORDER_SEED = 19871234;
-
-const GRID_SLOTS = (() => {
-  const slots = [];
-  const halfWidth = ((GRID_COLUMNS - 1) * GRID_SPACING) / 2;
-  const halfDepth = ((GRID_ROWS - 1) * GRID_SPACING) / 2;
-
-  for (let row = 0; row < GRID_ROWS; row += 1) {
-    for (let col = 0; col < GRID_COLUMNS; col += 1) {
-      const x = col * GRID_SPACING - halfWidth;
-      const z = row * GRID_SPACING - halfDepth;
-      const distance = Math.sqrt(x * x + z * z);
-
-      if (distance >= GRID_MIN_RADIUS && distance <= GRID_MAX_RADIUS) {
-        slots.push({ x, z });
-      }
-    }
-  }
-
-  return slots;
-})();
-
-function stableHash(value) {
-  let hash = 0;
-  for (let i = 0; i < value.length; i += 1) {
-    hash = (hash * 31 + value.charCodeAt(i)) >>> 0;
-  }
-  return hash;
-}
-
-function seededRandom(seed) {
-  let state = seed >>> 0;
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 0x100000000;
-  };
-}
-
-function stableShuffle(items, seed) {
-  const result = [...items];
-  const random = seededRandom(seed);
-
-  for (let i = result.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-
-  return result;
-}
-
-function getIdJitter(id, maxOffset = 0.4) {
-  const hash = stableHash(id);
-  const x = ((hash & 0xffff) / 0xffff) * 2 - 1;
-  const z = (((hash >>> 16) & 0xffff) / 0xffff) * 2 - 1;
-  return { x: x * maxOffset, z: z * maxOffset };
-}
-
-function GrassyBase({ scene, forwardRef }) {
-  useEffect(() => {
-    if (!scene) return;
-    scene.traverse((node) => {
-      if (!node.isMesh) return;
-      node.castShadow = true;
-      node.receiveShadow = true;
-    });
-  }, [scene]);
-
-  return <primitive ref={forwardRef} object={scene} position={[0, 0, 0]} scale={[1, 1, 1]} />;
-}
-
-function GardenScene({ entries, activeFilter, onSelect, islandScene }) {
-  const islandRef = useRef(null);
-
-  const treePositions = useMemo(() => {
-    if (!islandScene || !entries?.length) {
-      return new Map();
-    }
-
-    // Force update matrix world so that child mesh bounding boxes are updated for raycasting
-    islandScene.updateMatrixWorld(true);
-
-    const raycaster = new THREE.Raycaster();
-    const down = new THREE.Vector3(0, -1, 0);
-    const orderedSlots = stableShuffle(GRID_SLOTS, GRID_ORDER_SEED);
-    const map = new Map();
-
-    let slotIndex = 0;
-    entries.forEach((entry) => {
-      if (!entry?._id) return;
-
-      let assigned = false;
-      while (slotIndex < orderedSlots.length && !assigned) {
-        const slot = orderedSlots[slotIndex];
-        slotIndex += 1;
-
-        const jitter = getIdJitter(entry._id);
-        const x = slot.x + jitter.x;
-        const z = slot.z + jitter.z;
-
-        raycaster.set(new THREE.Vector3(x, 100, z), down);
-        const intersects = raycaster.intersectObject(islandScene, true);
-
-        if (intersects.length) {
-          const y = intersects[0].point.y;
-          // Keep the tree if it lands safely above water/sea level
-          if (y >= 0.0) {
-            map.set(entry._id, { x, y, z });
-            assigned = true;
-          }
-        }
-      }
-
-      // Safe fallback: distribute trees across unique slots to prevent central overlaps
-      if (!assigned) {
-        const slot = orderedSlots[entries.indexOf(entry) % orderedSlots.length] || { x: 0, z: 0 };
-        const jitter = getIdJitter(entry._id);
-        map.set(entry._id, { x: slot.x + jitter.x, y: 0.0, z: slot.z + jitter.z });
-      }
-    });
-
-    return map;
-  }, [entries, islandScene]);
-
-  return (
-    <Canvas camera={{ position: [20, 14, 24], fov: 50 }} shadows>
-      <ambientLight intensity={0.6} color="#ffffff" />
-      <directionalLight
-        position={[12, 18, 12]}
-        intensity={0.9}
-        castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
-        shadow-camera-far={120}
-        shadow-camera-left={-40}
-        shadow-camera-right={40}
-        shadow-camera-top={40}
-        shadow-camera-bottom={-40}
-      />
-
-      <Stars radius={120} depth={50} count={800} factor={4} fade speed={1} />
-
-      <group position={[0, -0.5, 0]}>
-        <GrassyBase scene={islandScene} forwardRef={islandRef} />
-
-        {(entries || []).map((entry) => {
-          const pos = treePositions.get(entry._id) || { x: 0, y: 0, z: 0 };
-          return (
-            <group key={entry._id} position={[pos.x, pos.y, pos.z]}>
-              <Tree
-                moodScore={entry.moodScore}
-                growthScale={entry.growthScale}
-                color={entry.color}
-                lifecycle={entry.lifecycle}
-                ageGroup={getAgeGroup(entry.lifecycle?.stage)}
-                isVisible={matchesMoodFilter(entry, activeFilter)}
-                entry={entry}
-                onSelect={onSelect}
-              />
-            </group>
-          );
-        })}
-      </group>
-
-      <ContactShadows opacity={0.3} scale={25} blur={3} far={10} position={[0, -1.2, 0]} />
-
-      <OrbitControls enableZoom enablePan autoRotate autoRotateSpeed={2} dampingFactor={0.05} enableDamping />
-    </Canvas>
-  );
-}
 
 export default function Garden({ entries }) {
   const [selectedEntries, setSelectedEntries] = useState([]);
   const [selectedEntryIndex, setSelectedEntryIndex] = useState(0);
   const [activeFilter, setActiveFilter] = useState('all');
+  const [focusedTreeId, setFocusedTreeId] = useState(null);
 
   const { scene: islandScene } = useGLTF('/models/island.glb');
 
   const lifecycleEntries = useMemo(() => {
     const sortedEntries = [...(entries || [])].sort((firstEntry, secondEntry) => {
-      const firstDate = new Date(firstEntry.createdAt || 0).getTime();
-      const secondDate = new Date(secondEntry.createdAt || 0).getTime();
+      const firstDate = new Date(firstEntry.createdAt || firstEntry.date || 0).getTime();
+      const secondDate = new Date(secondEntry.createdAt || secondEntry.date || 0).getTime();
       return firstDate - secondDate;
     });
 
@@ -353,6 +161,8 @@ export default function Garden({ entries }) {
           activeFilter={activeFilter}
           onSelect={openEntryContext}
           islandScene={islandScene}
+          focusedTreeId={focusedTreeId}
+          onFocusComplete={() => setFocusedTreeId(null)}
         />
       </div>
 
@@ -409,6 +219,19 @@ export default function Garden({ entries }) {
                   </p>
                 </div>
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedEntry?._id) {
+                    setFocusedTreeId(selectedEntry._id);
+                    closeEntryContext();
+                  }
+                }}
+                className="w-full py-3.5 mt-6 rounded-full font-bold transition-all duration-300 flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500 to-green-700 hover:from-emerald-400 hover:to-green-600 text-white hover:shadow-[0_0_25px_rgba(16,185,129,0.45)] hover:scale-[1.01] cursor-pointer"
+              >
+                <span>Take me to the tree 🌳</span>
+              </button>
             </div>
           </div>
         </div>
