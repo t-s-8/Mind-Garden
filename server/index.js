@@ -9,6 +9,7 @@ import authRoutes from './routes/authRoutes.js';
 import { protect } from './middleware/auth.js';
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 5050; // Use 5050 to avoid macOS port 5000 conflict
 
 // --- Middleware ---
