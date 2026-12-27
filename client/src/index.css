@@ -1,16 +1,380 @@
 @import "tailwindcss";
 
 @theme {
-  /* This defines your custom 'obsidian' color directly in CSS */
-  --color-obsidian: #0a0a0a;
-  
-  /* You can also add custom fonts or other variables here */
-  --font-display: "Satoshi", "sans-serif";
+  --color-paper: #F7F3EA;
+  --color-paper-2: #EFE8DA;
+  --color-card: #FFFDF8;
+  --color-ink: #191713;
+  --color-ink-2: #55504A;
+  --color-ink-3: #8B8478;
+  --color-line: #E2D9C8;
+  --color-line-strong: #CFC3AD;
+  --color-moss: #2C5340;
+  --color-moss-hover: #22422F;
+  --color-moss-soft: #DCE7DE;
+  --color-persimmon: #C75B39;
+  --color-gold: #DFAE4E;
+
+  /* mood tints: background / ink pair, used for card washes and chips */
+  --color-radiant-bg: #E7EFDF;
+  --color-radiant-ink: #33502F;
+  --color-steady-bg: #E3EDEA;
+  --color-steady-ink: #2B4A43;
+  --color-tender-bg: #F2E7DA;
+  --color-tender-ink: #6B4A2F;
+  --color-heavy-bg: #EFE2E0;
+  --color-heavy-ink: #5B3835;
+
+  /* the 3D world, used only inside the canvas frame */
+  --color-world-top: #16241D;
+  --color-world-bottom: #0D1712;
+  --color-world-fog: #14211B;
+
+  --font-display: "Fraunces", "Iowan Old Style", Georgia, serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  --radius-control: 10px;
+  --radius-button: 14px;
+  --radius-card: 20px;
+  --radius-panel: 28px;
+
+  --shadow-card: 0 1px 2px rgba(25, 23, 19, 0.04), 0 8px 24px -12px rgba(25, 23, 19, 0.10);
+  --shadow-lift: 0 2px 4px rgba(25, 23, 19, 0.06), 0 16px 40px -16px rgba(25, 23, 19, 0.16);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-state: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Apply your styles to the body */
-body {
-  background-color: var(--color-obsidian);
-  color: var(--color-gray-100);
-  @apply antialiased;
+@layer base {
+  html {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  @media (min-width: 640px) {
+    body {
+      font-size: 17px;
+    }
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  [role="radio"]:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-persimmon) 40%, transparent);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--color-moss-soft);
+    color: var(--color-ink);
+  }
+}
+
+/* Herbarium typography scale */
+.type-display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-optical-sizing: auto;
+  font-variation-settings: "opsz" 144;
+  font-size: 40px;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+}
+@media (min-width: 640px) {
+  .type-display {
+    font-size: 60px;
+  }
+}
+
+.type-h1 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-optical-sizing: auto;
+  font-size: 32px;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+}
+@media (min-width: 640px) {
+  .type-h1 {
+    font-size: 44px;
+  }
+}
+
+.type-h2 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-optical-sizing: auto;
+  font-size: 24px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+@media (min-width: 640px) {
+  .type-h2 {
+    font-size: 30px;
+  }
+}
+
+.type-h3 {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 19px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+@media (min-width: 640px) {
+  .type-h3 {
+    font-size: 21px;
+  }
+}
+
+.type-body {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 16px;
+  line-height: 1.55;
+  max-width: 68ch;
+}
+@media (min-width: 640px) {
+  .type-body {
+    font-size: 17px;
+  }
+}
+
+.type-entry {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-optical-sizing: auto;
+  font-size: 19px;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  max-width: 62ch;
+}
+@media (min-width: 640px) {
+  .type-entry {
+    font-size: 21px;
+  }
+}
+
+.type-small {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 1.45;
+}
+@media (min-width: 640px) {
+  .type-small {
+    font-size: 14px;
+  }
+}
+
+.type-label {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.type-stat {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-optical-sizing: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 32px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+@media (min-width: 640px) {
+  .type-stat {
+    font-size: 40px;
+  }
+}
+
+/* Container matching 20px mobile / 40px desktop gutters, max 1200px */
+.mg-container {
+  width: 100%;
+  max-width: 1200px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 20px;
+  padding-right: 20px;
+}
+@media (min-width: 640px) {
+  .mg-container {
+    padding-left: 40px;
+    padding-right: 40px;
+  }
+}
+
+/* Sticky header: the only surface allowed to use backdrop blur */
+.mg-header {
+  background: rgba(247, 243, 234, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--color-line);
+}
+
+/* World canvas backdrop */
+.mg-world-bg {
+  background: linear-gradient(180deg, var(--color-world-top) 0%, var(--color-world-bottom) 100%);
+}
+
+/* Masonry columns: 4 @ 1280+, 3 @ 1024+, 2 @ 640+, 1 below 520/640 */
+.mg-masonry {
+  column-count: 1;
+  column-gap: 20px;
+}
+@media (min-width: 520px) {
+  .mg-masonry {
+    column-count: 2;
+  }
+}
+@media (min-width: 1024px) {
+  .mg-masonry {
+    column-count: 3;
+  }
+}
+@media (min-width: 1280px) {
+  .mg-masonry {
+    column-count: 4;
+  }
+}
+.mg-masonry-item {
+  break-inside: avoid;
+  page-break-inside: avoid;
+  margin-bottom: 20px;
+}
+
+/* Horizontal filter scroller edge fade under 640px */
+.mg-filter-scroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.mg-filter-scroll::-webkit-scrollbar {
+  display: none;
+}
+@media (max-width: 639px) {
+  .mg-filter-fade {
+    -webkit-mask-image: linear-gradient(to right, black calc(100% - 24px), transparent 100%);
+    mask-image: linear-gradient(to right, black calc(100% - 24px), transparent 100%);
+  }
+}
+
+/* Card surface elevation */
+.mg-card-surface {
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  box-shadow: var(--shadow-card);
+}
+
+/* Interactive memory card */
+.mg-memory-card {
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  transition: transform 160ms var(--ease-state), border-color 160ms var(--ease-state), box-shadow 160ms var(--ease-state);
+}
+.mg-memory-card:hover,
+.mg-memory-card:focus-visible {
+  transform: translateY(-2px);
+  border-color: var(--color-line-strong);
+  box-shadow: var(--shadow-lift);
+}
+
+/* Shimmer skeleton */
+@keyframes mg-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+.mg-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--color-paper-2) 25%,
+    var(--color-card) 50%,
+    var(--color-paper-2) 75%
+  );
+  background-size: 200% 100%;
+  animation: mg-shimmer 1.6s ease-in-out infinite;
+}
+
+/* Staggered card entrance */
+@keyframes mg-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.mg-enter {
+  animation: mg-enter 320ms var(--ease-out) both;
+}
+
+/* Sheet / dialog entrance */
+@keyframes mg-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes mg-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.mg-backdrop-in {
+  animation: mg-fade-in 200ms var(--ease-state) both;
+}
+.mg-sheet-in {
+  animation: mg-sheet-in 200ms var(--ease-out) both;
+}
+
+/* Respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .mg-memory-card {
+    transition: border-color 160ms var(--ease-state), box-shadow 160ms var(--ease-state);
+  }
+  .mg-memory-card:hover,
+  .mg-memory-card:focus-visible {
+    transform: none;
+  }
+  .mg-enter,
+  .mg-sheet-in {
+    animation-name: mg-fade-in;
+  }
+  .mg-skeleton {
+    animation: none;
+    background: var(--color-paper-2);
+  }
 }
