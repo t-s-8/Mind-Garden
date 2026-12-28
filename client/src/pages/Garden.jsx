@@ -420,8 +420,7 @@ export default function Garden({
         </section>
 
         {/* Footer */}
-        <footer className="mt-16 sm:mt-24 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-line)] pt-6">
-          <span className="type-label text-[var(--color-ink-3)]">Built under buildevs</span>
+        <footer className="mt-16 sm:mt-24 flex items-center justify-end border-t border-[var(--color-line)] pt-6">
           <span className="text-[14px] text-[var(--color-ink-3)]">
             Your entries are private to your account.
           </span>

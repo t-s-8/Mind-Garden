@@ -221,7 +221,7 @@ export default function Landing({
               </div>
 
               {user && stats.totalEntries > 0 && (
-                <div className="flex items-center gap-4 pt-1">
+                <div className="flex w-full max-w-[640px] items-center justify-center pt-1">
                   <Link
                     to="/garden"
                     className="inline-flex min-h-[44px] items-center gap-2 text-[14px] font-medium text-[var(--color-moss)] hover:text-[var(--color-moss-hover)] transition-colors"
@@ -232,10 +232,6 @@ export default function Landing({
                 </div>
               )}
             </div>
-
-            <footer className="pt-4 lg:pt-8">
-              <p className="type-label text-[var(--color-ink-3)]">Built under buildevs</p>
-            </footer>
           </div>
         </div>
       </main>
